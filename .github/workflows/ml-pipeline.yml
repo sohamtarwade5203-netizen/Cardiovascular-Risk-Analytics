@@ -1,5 +1,6 @@
 
 
+
 name: Cardiovascular ML CI/CD Pipeline
 
 on:
@@ -21,7 +22,7 @@ permissions:
 jobs:
 
   # --------------------------------
-  # JOB 1: TEST AND TRAIN ML MODELS
+  # JOB 1: TEST, TRAIN AND RUN INFERENCE
   # --------------------------------
   build-and-test:
     runs-on: ubuntu-latest
@@ -44,6 +45,7 @@ jobs:
       - name: Check Python syntax
         run: |
           python -m py_compile Python/Predictive_Modelling_CICD.py
+          python -m py_compile Python/predict.py
           python -m py_compile tests/test_pipeline.py
 
       - name: Run automated tests
@@ -53,9 +55,6 @@ jobs:
       - name: Run machine learning pipeline
         run: |
           python Python/Predictive_Modelling_CICD.py
-
-                - name: Check inference script syntax
-        run: python -m py_compile Python/predict.py
 
       - name: Run model inference on sample records
         run: |
@@ -106,7 +105,8 @@ jobs:
             - Model comparison results
             - Cross-validation results
             - Final evaluation metrics
-            - Predictions
+            - Model predictions
+            - Sample inference predictions
             - Confusion matrix
             - ROC curve
             - Logistic regression coefficients
