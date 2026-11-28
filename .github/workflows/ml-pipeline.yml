@@ -54,6 +54,16 @@ jobs:
         run: |
           python Python/Predictive_Modelling_CICD.py
 
+                - name: Check inference script syntax
+        run: python -m py_compile Python/predict.py
+
+      - name: Run model inference on sample records
+        run: |
+          python Python/predict.py \
+            --input data/new_patient_data.csv \
+            --output outputs/new_predictions.csv \
+            --model outputs/best_model.joblib
+
       - name: Upload model outputs
         if: success()
         uses: actions/upload-artifact@v4
