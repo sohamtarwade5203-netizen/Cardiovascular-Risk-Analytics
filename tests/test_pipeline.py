@@ -1,65 +1,67 @@
 
+
 import pandas as pd
 import numpy as np
 
+from pathlib import Path
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import accuracy_score, recall_score, f1_score
 
+DATA_PATH = Path(__file__).resolve().parents[1] / "data" / "HEART_FEATURES.csv"
 
-def test_dataset_exists_and_has_required_columns():
-    df = pd.read_csv("data/HEART_FEATURES.csv")
+
+def load_test_data():
+    assert DATA_PATH.exists(), "HEART_FEATURES.csv not found"
+
+    df = pd.read_csv(DATA_PATH)
+    df.columns = df.columns.str.strip().str.upper()
+    return df
+
+
+def test_dataset_has_required_columns():
+    df = load_test_data()
 
     required_columns = [
-        "MORTALITY",
-        "AGEATSTART",
-        "SEX",
-        "HEIGHT",
-        "WEIGHT",
-        "MRW",
-        "DIASTOLIC",
-        "SYSTOLIC",
-        "SMOKING",
-        "CHOLESTEROL",
-        "BMI"
+        "MORTALITY", "AGEATSTART", "SEX", "HEIGHT",
+        "WEIGHT", "MRW", "DIASTOLIC", "SYSTOLIC",
+        "SMOKING", "CHOLESTEROL", "BMI"
     ]
 
-    df.columns = df.columns.str.upper()
-
-    for column in required_columns:
-        assert column in df.columns
+    assert all(column in df.columns for column in required_columns)
 
 
-def test_target_contains_two_classes():
-    df = pd.read_csv("data/HEART_FEATURES.csv")
-    df.columns = df.columns.str.upper()
+def test_mortality_has_two_classes():
+    df = load_test_data()
 
     y = pd.to_numeric(df["MORTALITY"], errors="coerce").dropna()
 
     assert set(y.unique()) == {0, 1}
 
 
-def test_train_test_split_preserves_data():
-    df = pd.read_csv("data/HEART_FEATURES.csv")
-    df.columns = df.columns.str.upper()
+def test_dataset_has_expected_records():
+    df = load_test_data()
+
+    assert len(df) > 0
+    assert len(df.columns) >= 11
+
+
+def test_train_test_split():
+    df = load_test_data()
 
     df["MORTALITY"] = pd.to_numeric(
         df["MORTALITY"], errors="coerce"
     )
     df = df.dropna(subset=["MORTALITY"])
 
-    X = df[
-        [
-            "AGEATSTART", "SEX", "HEIGHT", "WEIGHT",
-            "MRW", "DIASTOLIC", "SYSTOLIC",
-            "SMOKING", "CHOLESTEROL", "BMI"
-        ]
-    ]
-
+    X = df[[
+        "AGEATSTART", "SEX", "HEIGHT", "WEIGHT", "MRW",
+        "DIASTOLIC", "SYSTOLIC", "SMOKING",
+        "CHOLESTEROL", "BMI"
+    ]]
     y = df["MORTALITY"].astype(int)
 
     X_train, X_test, y_train, y_test = train_test_split(
-        X,
-        y,
+        X, y,
         test_size=0.20,
         random_state=42,
         stratify=y
@@ -73,10 +75,6 @@ def test_metrics_are_valid():
     actual = np.array([0, 0, 1, 1])
     predicted = np.array([0, 1, 1, 1])
 
-    accuracy = accuracy_score(actual, predicted)
-    recall = recall_score(actual, predicted)
-    f1 = f1_score(actual, predicted)
-
-    assert 0 <= accuracy <= 1
-    assert 0 <= recall <= 1
-    assert 0 <= f1 <= 1
+    assert 0 <= accuracy_score(actual, predicted) <= 1
+    assert 0 <= recall_score(actual, predicted) <= 1
+    assert 0 <= f1_score(actual, predicted) <= 1
