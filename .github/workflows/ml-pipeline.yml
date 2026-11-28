@@ -1,10 +1,13 @@
 
-name: Cardiovascular ML CI Pipeline
+
+name: Cardiovascular ML CI/CD Pipeline
 
 on:
   push:
     branches:
       - main
+    tags:
+      - "v*"
 
   pull_request:
     branches:
@@ -12,7 +15,14 @@ on:
 
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
+
+  # --------------------------------
+  # JOB 1: TEST AND TRAIN ML MODELS
+  # --------------------------------
   build-and-test:
     runs-on: ubuntu-latest
 
@@ -47,6 +57,53 @@ jobs:
       - name: Upload model outputs
         if: success()
         uses: actions/upload-artifact@v4
+        with:
+          name: cardiovascular-ml-outputs
+          path: outputs/
+          if-no-files-found: error
+          retention-days: 30
+
+  # --------------------------------
+  # JOB 2: PUBLISH VERSIONED RELEASE
+  # --------------------------------
+  publish-release:
+    needs: build-and-test
+
+    if: startsWith(github.ref, 'refs/tags/v')
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download model artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: cardiovascular-ml-outputs
+          path: release-assets/
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Cardiovascular Mortality Prediction Model ${{ github.ref_name }}
+          body: |
+            Automated machine learning model release.
+
+            This release contains:
+            - Trained machine learning model
+            - Model comparison results
+            - Cross-validation results
+            - Final evaluation metrics
+            - Predictions
+            - Confusion matrix
+            - ROC curve
+            - Logistic regression coefficients
+          files: release-assets/*
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+
         with:
           name: cardiovascular-ml-outputs
           path: outputs/
