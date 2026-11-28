@@ -35,10 +35,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p outputs
+          mkdir -p model-assets
           gh release download \
             --pattern "best_model.joblib" \
-            --dir outputs
+            --dir model-assets
 
       - name: Validate input CSV
         env:
