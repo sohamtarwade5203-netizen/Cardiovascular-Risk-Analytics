@@ -1,0 +1,70 @@
+
+name: On-Demand Mortality Prediction
+
+on:
+  workflow_dispatch:
+    inputs:
+      csv_path:
+        description: "Path of the input CSV file inside the repository"
+        required: true
+        default: "data/new_patient_data.csv"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  predict:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Download latest released model
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p outputs
+          gh release download \
+            --pattern "best_model.joblib" \
+            --dir outputs
+
+      - name: Validate input CSV
+        env:
+          INPUT_CSV: ${{ inputs.csv_path }}
+        run: |
+          if [ ! -f "$INPUT_CSV" ]; then
+            echo "Input CSV file not found: $INPUT_CSV"
+            exit 1
+          fi
+
+      - name: Check inference script syntax
+        run: python -m py_compile Python/predict.py
+
+      - name: Run predictions
+        env:
+          INPUT_CSV: ${{ inputs.csv_path }}
+        run: |
+          python Python/predict.py \
+            --input "$INPUT_CSV" \
+            --output outputs/on_demand_predictions.csv \
+            --model outputs/best_model.joblib
+
+      - name: Upload prediction results
+        uses: actions/upload-artifact@v4
+        with:
+          name: on-demand-predictions
+          path: outputs/on_demand_predictions.csv
+          if-no-files-found: error
+          retention-days: 30
