@@ -103,8 +103,3 @@ jobs:
           files: release-assets/*
           fail_on_unmatched_files: true
           generate_release_notes: true
-
-        with:
-          name: cardiovascular-ml-outputs
-          path: outputs/
-          if-no-files-found: error
