@@ -61,14 +61,23 @@ jobs:
           python -m py_compile Python/predict.py
 
       # STEP 7: RUN PREDICTIONS
+      
       - name: Run predictions
         env:
           INPUT_CSV: ${{ inputs.csv_path }}
         run: |
+          echo "================================"
+          echo "INPUT FILE: $INPUT_CSV"
+          echo "================================"
+          echo "Input CSV contents:"
+          head -n 6 "$INPUT_CSV"
+          echo "================================"
+
           python Python/predict.py \
             --input "$INPUT_CSV" \
             --output outputs/on_demand_predictions.csv \
             --model model-assets/best_model.joblib
+
 
       # STEP 8: UPLOAD PREDICTION RESULTS
       - name: Upload prediction results
