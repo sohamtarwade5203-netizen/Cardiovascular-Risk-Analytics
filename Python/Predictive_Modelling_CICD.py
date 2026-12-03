@@ -403,25 +403,15 @@ for name, estimator in models.items():
     # Each model gets a separate MLflow run.
     # We log parameters, CV metrics, test metrics and model artifact.
 
-    with mlflow.start_run(run_name=name):
+        with mlflow.start_run(run_name=name):
 
-        # Log project information
         mlflow.set_tags({
-
-            "project": (
-                "Cardiovascular Risk Factors and Mortality Analytics"
-            ),
-
+            "project": "Cardiovascular Risk Factors and Mortality Analytics",
             "model_name": name,
-
-            "evaluation": (
-                "5-fold stratified CV and held-out test set"
-            ),
-
+            "evaluation": "5-fold stratified CV and held-out test set",
             "target": TARGET,
         })
 
-        # Log model hyperparameters
         model_parameters = {
             key: str(value)
             for key, value in estimator.get_params().items()
@@ -429,26 +419,17 @@ for name, estimator in models.items():
 
         mlflow.log_params(model_parameters)
 
-        # Log pipeline configuration
         mlflow.log_params({
-
             "random_state": RANDOM_STATE,
-
             "test_size": TEST_SIZE,
-
             "cv_folds": N_SPLITS,
-
             "selected_features": ", ".join(CANDIDATE_FEATURES),
         })
 
-        # Log cross-validation metrics
         mlflow.log_metrics(cv_metrics)
-
-        # Log test metrics
         mlflow.log_metrics(test_metrics)
 
-        # Log trained model as an MLflow artifact
-       mlflow.sklearn.log_model(
+        mlflow.sklearn.log_model(
             sk_model=pipeline,
             artifact_path="model",
             skops_trusted_types=[
@@ -458,7 +439,6 @@ for name, estimator in models.items():
         )
 
         print(f"MLflow run logged successfully: {name}")
-
     # --------------------------------------------------------
     # Store results for the original pipeline
     # --------------------------------------------------------
