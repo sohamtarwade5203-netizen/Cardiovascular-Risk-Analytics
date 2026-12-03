@@ -11,7 +11,7 @@ import mlflow
 import mlflow.sklearn
 
 import matplotlib
-matplotlib.use("Agg")  # Headless plotting for GitHub Actions
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -56,7 +56,7 @@ CANDIDATE_FEATURES = [
 
 
 # ============================================================
-# MLFLOW CONFIGURATION - SQLITE BACKEND
+# 2. MLFLOW CONFIGURATION - SQLITE BACKEND
 # ============================================================
 
 MLFLOW_TRACKING_DIR = OUTPUT_DIR / "mlruns"
@@ -403,7 +403,7 @@ for name, estimator in models.items():
     # Each model gets a separate MLflow run.
     # We log parameters, CV metrics, test metrics and model artifact.
 
-        with mlflow.start_run(run_name=name):
+    with mlflow.start_run(run_name=name):
 
         mlflow.set_tags({
             "project": "Cardiovascular Risk Factors and Mortality Analytics",
@@ -439,6 +439,7 @@ for name, estimator in models.items():
         )
 
         print(f"MLflow run logged successfully: {name}")
+
     # --------------------------------------------------------
     # Store results for the original pipeline
     # --------------------------------------------------------
