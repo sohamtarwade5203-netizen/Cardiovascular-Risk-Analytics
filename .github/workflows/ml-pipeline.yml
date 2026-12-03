@@ -19,10 +19,7 @@ permissions:
   packages: write
 
 jobs:
-
-  # --------------------------------
   # JOB 1: TEST, TRAIN AND RUN INFERENCE
-  # --------------------------------
   build-and-test:
     runs-on: ubuntu-latest
 
@@ -34,12 +31,16 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: requirements.txt
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install pytest
+          # Keep MLflow compatible with the skops_trusted_types
+          # argument used by the Python pipeline.
+          pip install "mlflow==2.17.2" pytest ruff
 
       - name: Check Python syntax
         run: |
@@ -49,7 +50,6 @@ jobs:
 
       - name: Python Code Quality Check
         run: |
-          python -m pip install ruff
           ruff check Python/ tests/ --select E4,E7,E9,F821,F823 --output-format=github
 
       - name: Run automated tests
@@ -58,52 +58,57 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
 
       - name: Run machine learning pipeline
-        run: |
-          python Python/Predictive_Modelling_CICD.py
+        run: python Python/Predictive_Modelling_CICD.py
 
-      
-      
       - name: Model Performance Quality Gate
         run: |
-          python -c "
-          import pandas as pd
+          python - <<'PY'
           import sys
+          import pandas as pd
 
-          metrics = pd.read_csv('outputs/Final_Model_Metrics.csv').iloc[0]
+          metrics_df = pd.read_csv("outputs/Final_Model_Metrics.csv")
+          if metrics_df.empty:
+              raise SystemExit("QUALITY GATE FAILED: metrics file is empty.")
 
+          metrics = metrics_df.iloc[0]
           thresholds = {
-              'Accuracy': 0.65,
-              'Recall': 0.65,
-              'F1_Score': 0.60,
-              'ROC_AUC': 0.75
+              "Accuracy": 0.65,
+              "Recall": 0.65,
+              "F1_Score": 0.60,
+              "ROC_AUC": 0.75,
           }
 
-          print('MODEL PERFORMANCE QUALITY GATE')
-          print('=' * 40)
-
+          print("MODEL PERFORMANCE QUALITY GATE")
+          print("=" * 45)
           failed = []
 
           for metric, threshold in thresholds.items():
-              value = float(metrics[metric])
-              passed = value >= threshold
-              status = 'PASS' if passed else 'FAIL'
+              if metric not in metrics.index:
+                  print(f"{metric}: MISSING | Minimum: {threshold:.2f} | FAIL")
+                  failed.append(metric)
+                  continue
 
+              value = pd.to_numeric(metrics[metric], errors="coerce")
+              if pd.isna(value):
+                  print(f"{metric}: INVALID | Minimum: {threshold:.2f} | FAIL")
+                  failed.append(metric)
+                  continue
+
+              passed = float(value) >= threshold
+              status = "PASS" if passed else "FAIL"
               print(
-                  f'{metric}: {value:.4f} | '
-                  f'Minimum: {threshold:.2f} | {status}'
+                  f"{metric}: {float(value):.4f} | "
+                  f"Minimum: {threshold:.2f} | {status}"
               )
-
               if not passed:
                   failed.append(metric)
 
           if failed:
-              print('QUALITY GATE FAILED:', failed)
+              print("\nQUALITY GATE FAILED:", ", ".join(failed))
               sys.exit(1)
 
-          print('QUALITY GATE PASSED')
-          "
-
-
+          print("\nQUALITY GATE PASSED")
+          PY
 
       - name: Run model inference on sample records
         run: |
@@ -121,15 +126,10 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # --------------------------------
   # JOB 2: BUILD AND PUSH DOCKER IMAGE
-  # --------------------------------
   docker-build-push:
     needs: build-and-test
-
-    # Do not publish images from pull requests.
     if: github.event_name != 'pull_request'
-
     runs-on: ubuntu-latest
 
     permissions:
@@ -181,14 +181,10 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 
-  # --------------------------------
   # JOB 3: PUBLISH VERSIONED RELEASE
-  # --------------------------------
   publish-release:
     needs: build-and-test
-
     if: startsWith(github.ref, 'refs/tags/v')
-
     runs-on: ubuntu-latest
 
     permissions:
@@ -219,6 +215,7 @@ jobs:
             - Confusion matrix
             - ROC curve
             - Logistic regression coefficients
+            - MLflow database and artifacts, when present
           files: release-assets/*
           fail_on_unmatched_files: true
           generate_release_notes: true
