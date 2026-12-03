@@ -1,1 +1,11 @@
-
+.git/
+.github/
+__pycache__/
+*.pyc
+.venv/
+venv/
+data/
+outputs/mlruns/
+outputs/mlflow.db
+outputs/*.csv
+outputs/*.png
