@@ -107,9 +107,11 @@ mlflow.set_registry_uri(MLFLOW_TRACKING_URI)
 mlflow.set_experiment(
     "Cardiovascular-Mortality-Analytics"
 )
+REGISTERED_MODEL_NAME = "Cardiovascular-Mortality-Model"
 
 print("MLflow Tracking URI:", mlflow.get_tracking_uri())
 print("MLflow Experiment: Cardiovascular-Mortality-Analytics")
+
 
 
 # ============================================================
@@ -726,6 +728,46 @@ best_model_name = cv_df.iloc[0]["Model"]
 best_model = trained_models[best_model_name]
 
 y_pred, y_prob = predictions[best_model_name]
+
+# ============================================================
+# REGISTER SELECTED MODEL IN MLFLOW MODEL REGISTRY
+# ============================================================
+
+with mlflow.start_run(
+    run_name=f"Register-{best_model_name}"
+):
+
+    mlflow.set_tags({
+        "project": "Cardiovascular Risk Analytics",
+        "registered_model": REGISTERED_MODEL_NAME,
+        "selected_algorithm": best_model_name,
+    })
+
+    mlflow.log_metrics({
+        "test_accuracy": float(
+            accuracy_score(y_test, y_pred)
+        ),
+        "test_recall": float(
+            recall_score(y_test, y_pred, zero_division=0)
+        ),
+        "test_f1": float(
+            f1_score(y_test, y_pred, zero_division=0)
+        ),
+        "test_roc_auc": float(
+            roc_auc_score(y_test, y_prob)
+        ),
+    })
+
+    mlflow.sklearn.log_model(
+        sk_model=best_model,
+        artifact_path="registered_model",
+        registered_model_name=REGISTERED_MODEL_NAME,
+    )
+
+print(
+    "Model registered successfully:",
+    REGISTERED_MODEL_NAME
+)
 
 print(
     "\nSelected model based on CV Recall, F1 and ROC-AUC:",
