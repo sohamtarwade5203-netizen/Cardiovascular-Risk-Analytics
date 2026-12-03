@@ -55,6 +55,48 @@ jobs:
         run: |
           python Python/Predictive_Modelling_CICD.py
 
+      
+      - name: Model Performance Quality Gate
+        run: |
+          python -c "
+          import pandas as pd
+          import sys
+
+          metrics = pd.read_csv('outputs/Final_Model_Metrics.csv').iloc[0]
+
+          thresholds = {
+              'Accuracy': 0.65,
+              'Recall': 0.65,
+              'F1_Score': 0.60,
+              'ROC_AUC': 0.75
+          }
+
+          print('MODEL PERFORMANCE QUALITY GATE')
+          print('=' * 40)
+
+          failed = []
+
+          for metric, threshold in thresholds.items():
+              value = float(metrics[metric])
+              passed = value >= threshold
+
+              print(
+                  f'{metric}: {value:.4f} | '
+                  f'Minimum: {threshold:.2f} | '
+                  f'{"PASS" if passed else "FAIL"}'
+              )
+
+              if not passed:
+                  failed.append(metric)
+
+          if failed:
+              print('QUALITY GATE FAILED:', failed)
+              sys.exit(1)
+
+          print('QUALITY GATE PASSED')
+          "
+
+
       - name: Run model inference on sample records
         run: |
           python Python/predict.py \
