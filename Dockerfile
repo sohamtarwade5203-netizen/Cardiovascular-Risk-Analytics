@@ -18,12 +18,14 @@ RUN pip install --no-cache-dir --upgrade pip \
 
 # Copy project files
 COPY Python/ ./Python/
-COPY data/ ./data/
 COPY app.py .
 COPY README.md .
 
 # Create output directory
 RUN mkdir -p outputs
+
+# Copy trained machine learning model
+COPY outputs/best_model.joblib outputs/best_model.joblib
 
 # Expose Streamlit port
 EXPOSE 8501
