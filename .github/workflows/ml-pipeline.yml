@@ -53,8 +53,9 @@ jobs:
           ruff check Python/ tests/ --select E4,E7,E9,F821,F823 --output-format=github
 
       - name: Run automated tests
-        run: |
-          pytest -v tests/
+        run: pytest -v tests/
+        env:
+          PYTHONPATH: ${{ github.workspace }}
 
       - name: Run machine learning pipeline
         run: |
