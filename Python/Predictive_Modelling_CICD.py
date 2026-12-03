@@ -56,17 +56,18 @@ CANDIDATE_FEATURES = [
 
 
 # ============================================================
-# 2. MLFLOW CONFIGURATION
+# MLFLOW CONFIGURATION - SQLITE BACKEND
 # ============================================================
 
-# Store MLflow experiment data inside the outputs directory.
-# This allows GitHub Actions to include it in the uploaded artifact.
-
 MLFLOW_TRACKING_DIR = OUTPUT_DIR / "mlruns"
+MLFLOW_DATABASE = OUTPUT_DIR / "mlflow.db"
 
-mlflow.set_tracking_uri(
-    MLFLOW_TRACKING_DIR.resolve().as_uri()
+MLFLOW_TRACKING_URI = (
+    f"sqlite:///{MLFLOW_DATABASE.resolve().as_posix()}"
 )
+
+mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
+mlflow.set_registry_uri(MLFLOW_TRACKING_URI)
 
 mlflow.set_experiment(
     "Cardiovascular-Mortality-Analytics"
