@@ -1,6 +1,7 @@
+
 # ============================================================
 # CARDIOVASCULAR RISK FACTORS AND MORTALITY ANALYTICS
-# Reproducible Machine Learning Pipeline for CI/CD + MLFLOW
+# ML PIPELINE + MLFLOW + DATA QUALITY VALIDATION
 # ============================================================
 
 from pathlib import Path
@@ -22,11 +23,21 @@ from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
 from sklearn.metrics import (
-    accuracy_score, classification_report, confusion_matrix,
-    ConfusionMatrixDisplay, f1_score, precision_score, recall_score,
-    roc_auc_score, RocCurveDisplay,
+    accuracy_score,
+    classification_report,
+    confusion_matrix,
+    ConfusionMatrixDisplay,
+    f1_score,
+    precision_score,
+    recall_score,
+    roc_auc_score,
+    RocCurveDisplay,
 )
-from sklearn.model_selection import StratifiedKFold, cross_validate, train_test_split
+from sklearn.model_selection import (
+    StratifiedKFold,
+    cross_validate,
+    train_test_split,
+)
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
@@ -42,6 +53,8 @@ RANDOM_STATE = 42
 TEST_SIZE = 0.20
 N_SPLITS = 5
 
+MIN_DATASET_ROWS = 50
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_PATH = PROJECT_ROOT / "data" / "HEART_FEATURES.csv"
 OUTPUT_DIR = PROJECT_ROOT / "outputs"
@@ -50,8 +63,28 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 TARGET = "MORTALITY"
 
 CANDIDATE_FEATURES = [
-    "AGEATSTART", "SEX", "HEIGHT", "WEIGHT", "MRW",
-    "DIASTOLIC", "SYSTOLIC", "SMOKING", "CHOLESTEROL", "BMI",
+    "AGEATSTART",
+    "SEX",
+    "HEIGHT",
+    "WEIGHT",
+    "MRW",
+    "DIASTOLIC",
+    "SYSTOLIC",
+    "SMOKING",
+    "CHOLESTEROL",
+    "BMI",
+]
+
+NUMERIC_FEATURES_EXPECTED = [
+    "AGEATSTART",
+    "HEIGHT",
+    "WEIGHT",
+    "MRW",
+    "DIASTOLIC",
+    "SYSTOLIC",
+    "SMOKING",
+    "CHOLESTEROL",
+    "BMI",
 ]
 
 
@@ -60,6 +93,8 @@ CANDIDATE_FEATURES = [
 # ============================================================
 
 MLFLOW_TRACKING_DIR = OUTPUT_DIR / "mlruns"
+MLFLOW_TRACKING_DIR.mkdir(parents=True, exist_ok=True)
+
 MLFLOW_DATABASE = OUTPUT_DIR / "mlflow.db"
 
 MLFLOW_TRACKING_URI = (
@@ -78,58 +113,257 @@ print("MLflow Experiment: Cardiovascular-Mortality-Analytics")
 
 
 # ============================================================
-# 3. LOAD AND VALIDATE DATASET
+# 3. DATASET LOADING AND DATA QUALITY VALIDATION
 # ============================================================
 
 def load_dataset(path: Path) -> pd.DataFrame:
-    """Load CSV data and validate target and required predictors."""
+    """
+    Load dataset and perform automated data quality validation.
+
+    Checks:
+    1. Dataset file existence.
+    2. Required column availability.
+    3. Missing and invalid mortality labels.
+    4. Binary target values.
+    5. Minimum dataset size.
+    6. Minimum examples per target class.
+    7. Predictor columns with no usable values.
+    8. Numeric predictor conversion.
+    """
+
+    print("\n" + "=" * 68)
+    print("DATA QUALITY VALIDATION")
+    print("=" * 68)
 
     if not path.exists():
         raise FileNotFoundError(
-            f"Dataset not found: {path}. "
-            "Place HEART_FEATURES.csv inside the data/ folder."
+            f"Dataset not found: {path}"
         )
 
     data = pd.read_csv(path)
-    data.columns = data.columns.astype(str).str.strip().str.upper()
 
-    required = [TARGET] + CANDIDATE_FEATURES
+    original_rows = len(data)
 
-    missing = [
-        column for column in required
+    data.columns = (
+        data.columns.astype(str).str.strip().str.upper()
+    )
+
+    print("\nDataset loaded successfully.")
+    print("Original records:", original_rows)
+    print("Original columns:", len(data.columns))
+
+    # --------------------------------------------------------
+    # CHECK 1: REQUIRED COLUMNS
+    # --------------------------------------------------------
+
+    required_columns = [TARGET] + CANDIDATE_FEATURES
+
+    missing_columns = [
+        column
+        for column in required_columns
         if column not in data.columns
     ]
 
-    if missing:
+    if missing_columns:
         raise ValueError(
-            f"Required columns are missing: {missing}"
+            f"DATA QUALITY FAILED: Missing required columns: "
+            f"{missing_columns}"
         )
 
-    data[TARGET] = pd.to_numeric(
-        data[TARGET], errors="coerce"
+    print("\n[PASS] All required columns are present.")
+
+    # --------------------------------------------------------
+    # CHECK 2: DATASET SIZE
+    # --------------------------------------------------------
+
+    if original_rows < MIN_DATASET_ROWS:
+        raise ValueError(
+            f"DATA QUALITY FAILED: Dataset has only "
+            f"{original_rows} rows. Minimum required: "
+            f"{MIN_DATASET_ROWS}."
+        )
+
+    print(
+        f"[PASS] Dataset size: {original_rows} records."
     )
 
-    data = data.dropna(subset=[TARGET]).copy()
+    # --------------------------------------------------------
+    # CHECK 3: MISSING AND INVALID TARGET VALUES
+    # --------------------------------------------------------
 
-    if data.empty:
+    data[TARGET] = pd.to_numeric(
+        data[TARGET],
+        errors="coerce"
+    )
+
+    missing_targets = int(data[TARGET].isna().sum())
+
+    if missing_targets > 0:
         raise ValueError(
-            "No records remain after removing missing target values."
+            f"DATA QUALITY FAILED: {missing_targets} "
+            f"missing or invalid {TARGET} values found."
         )
 
-    values = set(data[TARGET].unique())
+    print("[PASS] No missing or invalid mortality labels.")
 
-    if not values.issubset({0, 1}) or len(values) != 2:
+    # --------------------------------------------------------
+    # CHECK 4: VALID BINARY TARGET
+    # --------------------------------------------------------
+
+    unique_values = set(data[TARGET].unique())
+
+    if not unique_values.issubset({0, 1}):
         raise ValueError(
-            f"{TARGET} must contain both classes 0 and 1; found {values}."
+            f"DATA QUALITY FAILED: {TARGET} must contain "
+            f"only 0 and 1. Found: {unique_values}"
         )
+
+    if len(unique_values) != 2:
+        raise ValueError(
+            f"DATA QUALITY FAILED: Both mortality classes "
+            f"are required. Found: {unique_values}"
+        )
+
+    print("[PASS] Mortality target contains valid binary values.")
+
+    # --------------------------------------------------------
+    # CHECK 5: CLASS DISTRIBUTION
+    # --------------------------------------------------------
+
+    class_counts = data[TARGET].value_counts()
+
+    alive_count = int(class_counts.get(0, 0))
+    dead_count = int(class_counts.get(1, 0))
+
+    print("\nTarget class distribution:")
+    print("Alive (0):", alive_count)
+    print("Dead (1):", dead_count)
+
+    if min(alive_count, dead_count) < N_SPLITS:
+        raise ValueError(
+            f"DATA QUALITY FAILED: Each target class must "
+            f"have at least {N_SPLITS} records for "
+            f"{N_SPLITS}-fold stratified cross-validation."
+        )
+
+    print(
+        f"[PASS] Both classes have at least {N_SPLITS} records."
+    )
+
+    # --------------------------------------------------------
+    # CHECK 6: NUMERIC PREDICTOR VALIDATION
+    # --------------------------------------------------------
+
+    for column in NUMERIC_FEATURES_EXPECTED:
+
+        data[column] = pd.to_numeric(
+            data[column],
+            errors="coerce"
+        )
+
+        # Infinite values are treated as missing values.
+        data[column] = data[column].replace(
+            [np.inf, -np.inf],
+            np.nan
+        )
+
+        if data[column].isna().all():
+            raise ValueError(
+                f"DATA QUALITY FAILED: Predictor '{column}' "
+                "contains no usable numeric values."
+            )
+
+    print(
+        "[PASS] All numeric predictors contain usable values."
+    )
+
+    # --------------------------------------------------------
+    # CHECK 7: CATEGORICAL PREDICTOR VALIDATION
+    # --------------------------------------------------------
+
+    for column in ["SEX"]:
+
+        if data[column].isna().all():
+            raise ValueError(
+                f"DATA QUALITY FAILED: Predictor '{column}' "
+                "contains no usable values."
+            )
+
+    print(
+        "[PASS] Categorical predictors contain usable values."
+    )
+
+    # --------------------------------------------------------
+    # CHECK 8: DUPLICATE RECORDS
+    # --------------------------------------------------------
+
+    duplicate_count = int(data.duplicated().sum())
+
+    print(
+        f"[INFO] Duplicate records detected: {duplicate_count}"
+    )
+
+    print("\nDATA QUALITY VALIDATION PASSED")
 
     return data
 
 
 df = load_dataset(DATA_PATH)
 
-print("=" * 68)
-print("CARDIOVASCULAR MORTALITY – MACHINE LEARNING PIPELINE")
+
+# ============================================================
+# 4. SAVE DATA QUALITY VALIDATION REPORT
+# ============================================================
+
+validation_report = pd.DataFrame([
+    {
+        "Check": "Dataset File Exists",
+        "Status": "PASS",
+    },
+    {
+        "Check": "Required Columns",
+        "Status": "PASS",
+    },
+    {
+        "Check": "Minimum Dataset Size",
+        "Status": "PASS",
+    },
+    {
+        "Check": "Missing Mortality Targets",
+        "Status": "PASS",
+    },
+    {
+        "Check": "Binary Target Values",
+        "Status": "PASS",
+    },
+    {
+        "Check": "Minimum Class Distribution",
+        "Status": "PASS",
+    },
+    {
+        "Check": "Numeric Predictor Validation",
+        "Status": "PASS",
+    },
+    {
+        "Check": "Categorical Predictor Validation",
+        "Status": "PASS",
+    },
+])
+
+validation_report.to_csv(
+    OUTPUT_DIR / "Data_Validation_Report.csv",
+    index=False,
+)
+
+print("\nData validation report saved.")
+
+
+# ============================================================
+# 5. DATASET INFORMATION
+# ============================================================
+
+print("\n" + "=" * 68)
+print("CARDIOVASCULAR MORTALITY - MACHINE LEARNING PIPELINE")
 print("=" * 68)
 
 print("Dataset shape:", df.shape)
@@ -141,11 +375,11 @@ print(
 
 
 # ============================================================
-# 4. SELECT SAFE PREDICTORS
+# 6. SELECT SAFE PREDICTORS
 # ============================================================
 
 # Exclude STATUS, DEATHCAUSE, AGEATDEATH, SURVIVAL_AGE
-# and engineered risk scores/flags to avoid outcome leakage.
+# and engineered risk flags/scores to avoid data leakage.
 
 X = df[CANDIDATE_FEATURES].copy()
 y = df[TARGET].astype(int)
@@ -164,7 +398,7 @@ print("Categorical predictors:", categorical_features)
 
 
 # ============================================================
-# 5. STRATIFIED TRAIN-TEST SPLIT
+# 7. STRATIFIED TRAIN-TEST SPLIT
 # ============================================================
 
 X_train, X_test, y_train, y_test = train_test_split(
@@ -175,12 +409,12 @@ X_train, X_test, y_train, y_test = train_test_split(
     stratify=y,
 )
 
-print(f"\nTraining records: {len(X_train)}")
-print(f"Testing records: {len(X_test)}")
+print("\nTraining records:", len(X_train))
+print("Testing records:", len(X_test))
 
 
 # ============================================================
-# 6. PREPROCESSING
+# 8. PREPROCESSING
 # ============================================================
 
 def create_preprocessor():
@@ -196,7 +430,7 @@ def create_preprocessor():
             "encoder",
             OneHotEncoder(
                 handle_unknown="ignore",
-                drop="first"
+                drop="first",
             ),
         ),
     ])
@@ -208,7 +442,7 @@ def create_preprocessor():
 
 
 # ============================================================
-# 7. FOUR MACHINE LEARNING MODELS
+# 9. FOUR MACHINE LEARNING MODELS
 # ============================================================
 
 models = {
@@ -253,7 +487,7 @@ def create_model_pipeline(estimator):
 
 
 # ============================================================
-# 8. FIVE-FOLD STRATIFIED CROSS-VALIDATION
+# 10. FIVE-FOLD STRATIFIED CROSS-VALIDATION
 # ============================================================
 
 cv = StratifiedKFold(
@@ -273,12 +507,12 @@ scoring = {
 cv_rows = []
 
 print("\n" + "=" * 68)
-print(f"{N_SPLITS}-FOLD STRATIFIED CROSS-VALIDATION")
+print("5-FOLD STRATIFIED CROSS-VALIDATION")
 print("=" * 68)
 
 for name, estimator in models.items():
 
-    print(f"\nCross-validating: {name}")
+    print("\nCross-validating:", name)
 
     scores = cross_validate(
         create_model_pipeline(estimator),
@@ -329,7 +563,7 @@ print(
 
 
 # ============================================================
-# 9. TRAIN MODELS AND EVALUATE ON TEST DATA
+# 11. TRAIN MODELS AND EVALUATE ON TEST DATA
 # ============================================================
 
 test_rows = []
@@ -342,7 +576,7 @@ print("=" * 68)
 
 for name, estimator in models.items():
 
-    print(f"\nTraining: {name}")
+    print("\nTraining:", name)
 
     pipeline = create_model_pipeline(estimator)
 
@@ -352,10 +586,7 @@ for name, estimator in models.items():
 
     y_prob = pipeline.predict_proba(X_test)[:, 1]
 
-    # --------------------------------------------------------
-    # Calculate test metrics
-    # --------------------------------------------------------
-
+    # Test metrics
     test_metrics = {
 
         "Test_Accuracy": accuracy_score(y_test, y_pred),
@@ -375,10 +606,7 @@ for name, estimator in models.items():
         "Test_ROC_AUC": roc_auc_score(y_test, y_prob),
     }
 
-    # --------------------------------------------------------
-    # Retrieve cross-validation metrics for this model
-    # --------------------------------------------------------
-
+    # Cross-validation metrics
     cv_row = cv_df.loc[
         cv_df["Model"] == name
     ].iloc[0]
@@ -397,11 +625,8 @@ for name, estimator in models.items():
     }
 
     # ========================================================
-    # 10. MLFLOW EXPERIMENT TRACKING
+    # 12. MLFLOW EXPERIMENT TRACKING
     # ========================================================
-
-    # Each model gets a separate MLflow run.
-    # We log parameters, CV metrics, test metrics and model artifact.
 
     with mlflow.start_run(run_name=name):
 
@@ -438,12 +663,12 @@ for name, estimator in models.items():
             ],
         )
 
-        print(f"MLflow run logged successfully: {name}")
+        print(
+            "MLflow run logged successfully:",
+            name
+        )
 
-    # --------------------------------------------------------
-    # Store results for the original pipeline
-    # --------------------------------------------------------
-
+    # Save evaluation results
     test_rows.append({
 
         "Model": name,
@@ -475,7 +700,7 @@ for name, estimator in models.items():
 
 
 # ============================================================
-# 11. MODEL COMPARISON
+# 13. MODEL COMPARISON
 # ============================================================
 
 test_df = pd.DataFrame(test_rows)
@@ -493,7 +718,7 @@ comparison_df.to_csv(
 
 
 # ============================================================
-# 12. SELECT FINAL MODEL USING CV RANKING
+# 14. SELECT FINAL MODEL USING CV RANKING
 # ============================================================
 
 best_model_name = cv_df.iloc[0]["Model"]
@@ -503,8 +728,8 @@ best_model = trained_models[best_model_name]
 y_pred, y_prob = predictions[best_model_name]
 
 print(
-    f"\nSelected model based on CV Recall, F1 and ROC-AUC: "
-    f"{best_model_name}"
+    "\nSelected model based on CV Recall, F1 and ROC-AUC:",
+    best_model_name
 )
 
 print(
@@ -514,7 +739,7 @@ print(
 
 
 # ============================================================
-# 13. SAVE FINAL MODEL METRICS
+# 15. SAVE FINAL MODEL METRICS
 # ============================================================
 
 final_metrics = {
@@ -570,7 +795,7 @@ pd.DataFrame([final_metrics]).to_csv(
 
 
 # ============================================================
-# 14. SAVE FINAL MODEL PREDICTIONS
+# 16. SAVE FINAL MODEL PREDICTIONS
 # ============================================================
 
 prediction_df = pd.DataFrame({
@@ -583,12 +808,9 @@ prediction_df = pd.DataFrame({
 })
 
 prediction_df["Prediction_Result"] = np.where(
-
     prediction_df["Actual_Mortality"]
     == prediction_df["Predicted_Mortality"],
-
     "Correct",
-
     "Incorrect",
 )
 
@@ -613,7 +835,7 @@ prediction_df.to_csv(
 
 
 # ============================================================
-# 15. SAVE CONFUSION MATRIX
+# 17. SAVE CONFUSION MATRIX
 # ============================================================
 
 cm = confusion_matrix(
@@ -649,7 +871,7 @@ plt.close(fig)
 
 
 # ============================================================
-# 16. SAVE ROC CURVE
+# 18. SAVE ROC CURVE
 # ============================================================
 
 fig, ax = plt.subplots(figsize=(7, 6))
@@ -688,7 +910,7 @@ plt.close(fig)
 
 
 # ============================================================
-# 17. LOGISTIC REGRESSION COEFFICIENTS
+# 19. LOGISTIC REGRESSION COEFFICIENTS
 # ============================================================
 
 lr_pipeline = trained_models["Logistic Regression"]
@@ -708,6 +930,7 @@ coefficient_df = pd.DataFrame({
     "Coefficient": coefficients,
 
     "Odds_Ratio": np.exp(coefficients),
+
 }).sort_values(
     "Coefficient",
     ascending=False,
@@ -720,7 +943,7 @@ coefficient_df.to_csv(
 
 
 # ============================================================
-# 18. SAVE SELECTED TRAINED MODEL
+# 20. SAVE SELECTED TRAINED MODEL
 # ============================================================
 
 joblib.dump(
@@ -730,7 +953,7 @@ joblib.dump(
 
 
 # ============================================================
-# 19. PRINT FINAL SUMMARY
+# 21. PRINT FINAL SUMMARY
 # ============================================================
 
 print("\n" + "=" * 68)
@@ -740,11 +963,8 @@ print("=" * 68)
 for key, value in final_metrics.items():
 
     if isinstance(value, (float, np.floating)):
-
         print(f"{key}: {value:.4f}")
-
     else:
-
         print(f"{key}: {value}")
 
 
@@ -755,11 +975,11 @@ print("\nGenerated files:")
 for output_file in sorted(OUTPUT_DIR.iterdir()):
 
     if output_file.is_file():
-
         print(" -", output_file.name)
 
 
 print("\nMLflow tracking directory:")
 print(MLFLOW_TRACKING_DIR)
 
-print("\nMachine learning pipeline completed successfully.")
+print("\nDATA QUALITY VALIDATION: PASSED")
+print("MACHINE LEARNING PIPELINE COMPLETED SUCCESSFULLY.")
