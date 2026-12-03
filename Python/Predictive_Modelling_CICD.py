@@ -448,10 +448,13 @@ for name, estimator in models.items():
         mlflow.log_metrics(test_metrics)
 
         # Log trained model as an MLflow artifact
-        mlflow.sklearn.log_model(
+       mlflow.sklearn.log_model(
             sk_model=pipeline,
             artifact_path="model",
-            skops_trusted_types=["numpy.dtype"],
+            skops_trusted_types=[
+                "numpy.dtype",
+                "sklearn.tree._tree.Tree",
+            ],
         )
 
         print(f"MLflow run logged successfully: {name}")
