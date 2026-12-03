@@ -56,6 +56,7 @@ jobs:
           python Python/Predictive_Modelling_CICD.py
 
       
+      
       - name: Model Performance Quality Gate
         run: |
           python -c "
@@ -79,11 +80,11 @@ jobs:
           for metric, threshold in thresholds.items():
               value = float(metrics[metric])
               passed = value >= threshold
+              status = 'PASS' if passed else 'FAIL'
 
               print(
                   f'{metric}: {value:.4f} | '
-                  f'Minimum: {threshold:.2f} | '
-                  f'{"PASS" if passed else "FAIL"}'
+                  f'Minimum: {threshold:.2f} | {status}'
               )
 
               if not passed:
@@ -95,6 +96,7 @@ jobs:
 
           print('QUALITY GATE PASSED')
           "
+
 
 
       - name: Run model inference on sample records
