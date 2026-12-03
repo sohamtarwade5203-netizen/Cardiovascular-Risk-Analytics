@@ -451,6 +451,7 @@ for name, estimator in models.items():
         mlflow.sklearn.log_model(
             sk_model=pipeline,
             artifact_path="model",
+            skops_trusted_types=["numpy.dtype"],
         )
 
         print(f"MLflow run logged successfully: {name}")
