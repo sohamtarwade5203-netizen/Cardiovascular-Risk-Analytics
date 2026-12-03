@@ -1,6 +1,4 @@
 
-
-
 name: Cardiovascular ML CI/CD Pipeline
 
 on:
@@ -18,6 +16,7 @@ on:
 
 permissions:
   contents: read
+  packages: write
 
 jobs:
 
@@ -73,7 +72,67 @@ jobs:
           retention-days: 30
 
   # --------------------------------
-  # JOB 2: PUBLISH VERSIONED RELEASE
+  # JOB 2: BUILD AND PUSH DOCKER IMAGE
+  # --------------------------------
+  docker-build-push:
+    needs: build-and-test
+
+    # Do not publish images from pull requests.
+    if: github.event_name != 'pull_request'
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download trained model artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: cardiovascular-ml-outputs
+          path: outputs/
+
+      - name: Verify trained model exists
+        run: |
+          test -f outputs/best_model.joblib
+          echo "Trained model found successfully."
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=ref,event=branch
+            type=ref,event=tag
+            type=sha
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  # --------------------------------
+  # JOB 3: PUBLISH VERSIONED RELEASE
   # --------------------------------
   publish-release:
     needs: build-and-test
