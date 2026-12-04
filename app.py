@@ -38,7 +38,7 @@ def load_model():
 # -----------------------------------
 # HEADER
 # -----------------------------------
-st.title("❤️ CardioRisk AI")
+st.title("Cardiovascular Risk Analytics - CI/CD Demo")
 st.subheader("Cardiovascular Mortality Prediction System")
 
 st.write(
